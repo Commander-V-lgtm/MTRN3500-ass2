@@ -5,7 +5,7 @@ LiDAR::LiDAR(SM_ThreadManagement^ SM_TM, SM_Laser^ SM_lidar) {
 	SM_TM_ = SM_TM;
 	SM_LASER_ = SM_lidar;
 	LASER_Stopwatch = gcnew Stopwatch;
-	ReadData = gcnew array<unsigned char>(RecvBufferSize);
+	ReadData = gcnew array<unsigned char>(LidarRecvBufferSize);
 	RangeX = gcnew array<double>(STANDARD_LASER_LENGTH);
 	RangeY = gcnew array<double>(STANDARD_LASER_LENGTH);
 }
@@ -58,9 +58,15 @@ error_state LiDAR::processSharedMemory() {
 	return error_state::SUCCESS;
 }
 
-// Shutdown all modules in the software
+// Shutdown required modules in the software
+// Note: for non-critical thread, only shut down itself
 void LiDAR::shutdownModules() {
-	SM_TM_->shutdown = bit_ALL;
+	if (CRITICALMASK & bit_LASER) {
+		SM_TM_->shutdown |= bit_ALL;
+	}
+	else {
+		SM_TM_->shutdown |= bit_LASER;
+	}
 }
 
 // Get Shutdown signal for module, from Thread Management SM
@@ -75,7 +81,6 @@ void LiDAR::threadFunction() {
 	if (ret != SUCCESS) {
 		printError(ret);
 		shutdownModules();
-		return;
 	}
 
 	//wait for the barrier
@@ -84,11 +89,13 @@ void LiDAR::threadFunction() {
 	//start the stopwatch
 	LASER_Stopwatch->Start();
 
-	//start the thread loop
+	//start the thread loop (Lidar fail redundancy)
+	int failCount = 0;
 	while (!getShutdownFlag())
 	{
-		error_state ret = processSharedMemory();
-		if (ret != SUCCESS) {
+		ret = processSharedMemory();
+		if (ret == SUCCESS) failCount = 0;
+		else if (++failCount >= LIDAR_FAIL_MAX) { 
 			printError(ret);
 			shutdownModules();
 		}
@@ -101,39 +108,52 @@ void LiDAR::threadFunction() {
 
 // Establish TCP connection
 error_state LiDAR::connect(String^ hostName, int portNumber) {
-	Client = gcnew TcpClient(hostName, portNumber);
-	Client->SendBufferSize = SendBufferSize;
-	Client->ReceiveBufferSize = RecvBufferSize;
-	Client->SendTimeout = SendTimeout;
-	Client->ReceiveTimeout = RecvTimeout;
-	Client->NoDelay = NoDelay;
+	// Start up and create client object
+	try {
+		Client = gcnew TcpClient(hostName, portNumber);
+	}
+	catch (Exception^ e) {
+		Console::WriteLine("LiDAR start-up error: " + e->Message);
+		return error_state::ERR_STARTUP;
+	}
+
+	// Connect and get the stream
 	Stream = Client->GetStream();
 	if (Stream == nullptr) {
 		disconnect();
 		return error_state::ERR_STARTUP;
 	}
 
-	// Autentication
-	array<uint8_t>^ SendData = Text::Encoding::ASCII->GetBytes(zID);
-	Stream->Write(SendData, 0, SendData->Length);
-	Threading::Thread::Sleep(200);
+	// Defines client variables
+	Client->SendBufferSize = SendBufferSize;
+	Client->ReceiveBufferSize = LidarRecvBufferSize;
+	Client->SendTimeout = SendTimeout;
+	Client->ReceiveTimeout = RecvTimeout;
+	Client->NoDelay = NoDelay;
 
-	// Try to authenticate comm
+	// Autentication
 	int AuthenRep = 0;
 	try {
+		array<uint8_t>^ SendData = Text::Encoding::ASCII->GetBytes(zID);
+		Stream->Write(SendData, 0, SendData->Length);
+		Threading::Thread::Sleep(200);
 		AuthenRep = Stream->Read(ReadData, 0, ReadData->Length);
 		Threading::Thread::Sleep(25);
 	}
 	catch (Exception^ ex) {
 		Console::WriteLine("Failed to connect to LiDAR: " + ex->Message);
+		disconnect();
 		return error_state::ERR_AUTHENTICATION;
 	}
 
-	if (AuthenRep == 0) return error_state::ERR_AUTHENTICATION;
+	if (AuthenRep == 0) {
+		disconnect();
+		return error_state::ERR_AUTHENTICATION;
+	}
 	String^ AuthenS = Text::Encoding::ASCII->GetString(ReadData, 0, AuthenRep);
 
+	// Authentication failed: quit connections
 	if (AuthenS != AUTH_AFFIRM) {
-		// quit connections
 		disconnect();
 		return error_state::ERR_AUTHENTICATION;
 	}
@@ -154,52 +174,71 @@ error_state LiDAR::disconnect() {
 	return error_state::SUCCESS;
 }
 
-// Communicate with the LiDAR and runs data check
+// Communicate with the LiDAR and runs data check (proccess data)
 // TCP connection code adapted from assignment coms
 // Data processing code adapted from MTRN3500 lecture code
 error_state LiDAR::communicate() {
-	// Recieve data
+	// Command 'sRN LMDscandata' to read data
 	if (Stream == nullptr) return error_state::ERR_CONNECTION;
-	array<uint8_t>^ Command = Text::Encoding::ASCII->GetBytes("sRN LMDscandata");
-	array<uint8_t>^ SendData = gcnew array<uint8_t>(Command->Length + 2);
-	SendData[0] = 0x02;
-	Array::Copy(Command, 0, SendData, 1, Command->Length);
-	SendData[SendData->Length - 1] = 0x03;
+	String^ Command = "sRN LMDscandata";
+	array<uint8_t>^ SendData = Text::Encoding::ASCII->GetBytes(Command);
 
-	Stream->Write(SendData, 0, SendData->Length);
-	Threading::Thread::Sleep(100);
-
-	// TDOD: maybe add loop for data catching
-	// Try recievng the data, ekse quit
+	// Try recievng the data, else quit
 	int LidarRead = 0;
 	try {
-		LidarRead = Stream->Read(ReadData, 0, ReadData->Length);
-		Threading::Thread::Sleep(25);
+		Stream->WriteByte(0x02);
+		Stream->Write(SendData, 0, SendData->Length);
+		Stream->WriteByte(0x03);
+		
+		// Loop read to ensure data read up till terminator (0x03)
+		do {
+			int n = Stream->Read(ReadData, LidarRead, ReadData->Length - LidarRead);
+			if (n == 0) return error_state::ERR_NO_DATA;
+			LidarRead += n;
+		} while (ReadData[LidarRead - 1] != 0x03 && LidarRead < ReadData->Length);
 	}
 	catch (Exception^ ex) {
-		Console::WriteLine("Failed to connect to LiDAR: " + ex->Message);
-		shutdownModules();
+		Console::WriteLine("Failed to communicate to LiDAR: " + ex->Message);
 		return error_state::ERR_INVALID_DATA;
 	}
 	if (LidarRead == 0) return error_state::ERR_NO_DATA;
 	LMDscandata = Text::Encoding::ASCII->GetString(ReadData, 0, LidarRead);
 
-	// Process data
+	// Process data (parse)
 	array<wchar_t>^ Space = { ' ' };
 	array<String^>^ StringArray = LMDscandata->Split(Space);
 
-	double StartAngle = System::Convert::ToInt32(StringArray[23], 16);
-	double Resolution = System::Convert::ToInt32(StringArray[24], 16) / 10000.0;
-	int NumberData = System::Convert::ToInt32(StringArray[25], 16);
-	if (NumberData != STANDARD_LASER_LENGTH) return error_state::ERR_INVALID_DATA;
-	array <double >^ Range = gcnew array <double >(NumberData);
-	Console::WriteLine("LiDAR Readout:");
-	for (int i = 0; i < NumberData; i++)
+	if (StringArray->Length < 26) return error_state::ERR_INVALID_DATA;
+	double StartAngle, Resolution;
+	int NumberData;
+	try
 	{
-		Range[i] = System::Convert::ToInt32(StringArray[26 + i], 16);
-		RangeX[i] = Range[i] * sin((i * Resolution + StartAngle) * Math::PI / 180.0);
-		RangeY[i] = -Range[i] * cos((i * Resolution + StartAngle) * Math::PI / 180.0);
-		Console::WriteLine("{0}: [{1, 3:f3}, {2, 3:f3}]", i, RangeX[i], RangeY[i]);
+		StartAngle = Convert::ToInt32(StringArray[23], 16) / 10000.0;
+		Resolution = Convert::ToInt32(StringArray[24], 16) / 10000.0;
+		NumberData = Convert::ToInt32(StringArray[25], 16);
+	}
+	catch (Exception^ ex) {
+		Console::WriteLine("LiDAR data parse failed: " + ex->Message);
+		return error_state::ERR_INVALID_DATA;
+	}
+	if (NumberData != STANDARD_LASER_LENGTH) return error_state::ERR_INVALID_DATA;
+	if (StringArray->Length < 26 + NumberData) return error_state::ERR_INVALID_DATA;
+
+	// Proccess data (cartisian form) (Try and catch parse error)
+	//Console::WriteLine("angle: {0}; resolution:{1}, {2}", StartAngle, Resolution, NumberData);
+	//Console::WriteLine("LiDAR Readout:");
+	try
+	{
+		for (int i = 0; i < NumberData; i++) {
+			double range = Convert::ToInt32(StringArray[26 + i], 16);
+			RangeX[i] = range * Math::Sin((i * Resolution + StartAngle) * Math::PI / 180.0);
+			RangeY[i] = -range * Math::Cos((i * Resolution + StartAngle) * Math::PI / 180.0);
+			//Console::WriteLine("{0}: [{1, 3:f3}, {2, 3:f3}]", i, RangeX[i], RangeY[i]);
+		}
+	}
+	catch (Exception^ ex) {
+		Console::WriteLine("LiDAR data parse failed: " + ex->Message);
+		return error_state::ERR_INVALID_DATA;
 	}
 
 	return error_state::SUCCESS;

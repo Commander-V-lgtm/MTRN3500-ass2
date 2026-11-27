@@ -1,16 +1,20 @@
-#include "TMM.h"
 #include "Controller.h"
+#include "TMM.h"
 #include "CrashAvoidance.h"
 #include "LiDAR.h"
 #include "GNSS.h"
+#include "GRU01.h"
 #include "VC.h"
 #include "Display.h"
 
+// Create shared memory objects (for all thread) 
 error_state ThreadManagement::setupSharedMemory() {
 	SM_TM_ = gcnew SM_ThreadManagement;
 	SM_LASER_ = gcnew SM_Laser;
 	SM_GPS_ = gcnew SM_GPS;
+	SM_GR_ = gcnew SM_GR;
 	SM_VC_ = gcnew SM_VehicleControl;
+	SM_CTR_ = gcnew SM_Controller;
 
 	return error_state::SUCCESS;
 }
@@ -21,6 +25,9 @@ error_state ThreadManagement::setupSharedMemory() {
 error_state ThreadManagement::processSharedMemory() {
 	for (int i = 0; i < ThreadList->Length; i++)
 	{
+		// Ensure check is still needed
+		if (getShutdownFlag()) return error_state::SUCCESS;
+		
 		// check the heartbeat flag of the ith thread (is it high?)
 		if (SM_TM_->heartbeat & ThreadPropertiesList[i]->BitID)
 		{
@@ -44,10 +51,15 @@ error_state ThreadManagement::processSharedMemory() {
 
 				else {
 					Console::WriteLine(ThreadPropertiesList[i]->ThreadName + " failed...Restarting");
-					ThreadList[i]->Abort(); // shut down failed thread
+					ThreadList[i]->Abort();					// shut down failed thread
+					ThreadList[i]->Join(RESTART_TIMEOUT);	// Ensure thread exit
+					SM_TM_->shutdown &= ~ThreadPropertiesList[i]->BitID;	// Initiate thread bit
+					SM_TM_->heartbeat &= ~ThreadPropertiesList[i]->BitID;
+					TM_StopwatchList[i]->Restart();
 					ThreadList[i] = gcnew Thread(ThreadPropertiesList[i]->ThreadStart_);
 					SM_TM_->ThreadBarrier = gcnew Barrier(1);
-					ThreadList[i]->Start(); // try to restart
+					ThreadList[i]->IsBackground = true;
+					ThreadList[i]->Start();					// try to restart
 				}
 			}
 		}
@@ -55,10 +67,18 @@ error_state ThreadManagement::processSharedMemory() {
 	return error_state::SUCCESS;
 }
 
+// Shutdown required modules in the software
+// Note: non-critical thread, only shut down itself
 void ThreadManagement::shutdownModules() {
-	SM_TM_->shutdown = bit_ALL;
+	if (CRITICALMASK & bit_TM) {
+		SM_TM_->shutdown |= bit_ALL;
+	}
+	else {
+		SM_TM_->shutdown |= bit_TM;
+	}
 }
 
+// Get Shutdown signal for module, from Thread Management SM
 bool ThreadManagement::getShutdownFlag() {
 	return (SM_TM_->shutdown & bit_TM);
 }
@@ -71,12 +91,13 @@ void ThreadManagement::threadFunction() {
 	// make a list of thread properties
 	// Moddify here to add or remove threads
 	ThreadPropertiesList = gcnew array<ThreadProperties^> {
-		gcnew ThreadProperties(gcnew ThreadStart(gcnew LiDAR(SM_TM_, SM_LASER_), &LiDAR::threadFunction), 1000, bit_LASER, "LiDAR Thread"),
-		//gcnew ThreadProperties(gcnew ThreadStart(gcnew GNSS(SM_TM_, SM_GPS_), &GNSS::threadFunction), 1000, bit_GPS, "GNSS Thread"),
-		//gcnew ThreadProperties(gcnew ThreadStart(gcnew VehicleControl(SM_TM_, SM_VC_), &VehicleControl::threadFunction), 1000, bit_VC, "VehicleControl Thread"),
-		//gcnew ThreadProperties(gcnew ThreadStart(gcnew Controller(SM_TM_), &Controller::threadFunction), 1000, bit_CONTROLLER, "Controller Thread"),
-		//gcnew ThreadProperties(gcnew ThreadStart(gcnew Display(SM_TM_), &Display::threadFunction), 1000, bit_DISPLAY, "Display Thread"),
-		//gcnew ThreadProperties(gcnew ThreadStart(gcnew CrashAvoidance(SM_TM_), &CrashAvoidance::threadFunction), 1000, bit_CRASHAVOIDANCE, "CrashAvoidance Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew LiDAR(SM_TM_, SM_LASER_), &LiDAR::threadFunction), 750, bit_LASER, "LiDAR Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew GNSS(SM_TM_, SM_GPS_), &GNSS::threadFunction), 1000, bit_GPS, "GNSS Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew VehicleControl(SM_TM_, SM_VC_), &VehicleControl::threadFunction), 750, bit_VC, "VehicleControl Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew Controller(SM_TM_, SM_CTR_), &Controller::threadFunction), 750, bit_CONTROLLER, "Controller Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew CrashAvoidance(SM_TM_, SM_CTR_, SM_LASER_, SM_VC_), &CrashAvoidance::threadFunction), 750, bit_CRASHAVOIDANCE, "CrashAvoidance Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew Display(SM_TM_, SM_LASER_, SM_GPS_), &Display::threadFunction), 1000, bit_DISPLAY, "Display Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew GRU01(SM_TM_, SM_GR_), &GRU01::threadFunction), 1000, bit_GR, "GRU01 Thread")
 	};
 
 	// make a list of thread
@@ -92,6 +113,7 @@ void ThreadManagement::threadFunction() {
 	for (int i = 0; i < ThreadPropertiesList->Length; i++) {
 		TM_StopwatchList[i] = gcnew Stopwatch;
 		ThreadList[i] = gcnew Thread(ThreadPropertiesList[i]->ThreadStart_); // ThreadPropertiesList[0]->ThreadStart_ = ThreadStart(gcnew LiDAR(), &LiDAR::threadFunction)
+		ThreadList[i]->IsBackground = true;
 		ThreadList[i]->Start();
 	}
 
@@ -127,8 +149,20 @@ void ThreadManagement::threadFunction() {
 	// join all threads, ensure all quits
 	for (int i = 0; i < ThreadPropertiesList->Length; i++)
 	{
-		ThreadList[i]->Join();
+		shutdownModules();
+		if (!ThreadList[i]->Join(JOIN_TIMEOUT)) {
+			Console::WriteLine(ThreadPropertiesList[i]->ThreadName +
+			" did not terminate in time (possible monitor or TCP hanging)");
+		}
 	}
 
 	Console::WriteLine("TM Thread is terminated");
+}
+
+// Start the UGV with a signle function call
+// Automatically call memery setup and threadstarts
+void ThreadManagement::start() {
+	setupSharedMemory();
+	threadFunction();
+	return;
 }

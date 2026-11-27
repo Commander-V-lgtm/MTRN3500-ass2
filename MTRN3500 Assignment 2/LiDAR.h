@@ -11,7 +11,8 @@ public:
     // Also process heartbeat updates
     error_state processSharedMemory() override;
 
-    // Shutdown all modules in the software
+    // Shutdown required modules in the software
+    // Note: for non-critical thread, only shut down itself
     void shutdownModules();
 
     // Get Shutdown signal for module, from Thread Management SM
@@ -22,10 +23,12 @@ public:
 
     error_state connect(String^ hostName, int portNumber) override;	// Establish TCP connection
     error_state disconnect() override;                              // Quick disconnect of TCP
+    
+    // Communiation through tcp (data transmit)
     error_state communicate() override;
 
 private:
-    // Additional data members or helper functions
+    // Data members
     SM_Laser^ SM_LASER_;
     Stopwatch^ LASER_Stopwatch;
     String^ LMDscandata;

@@ -48,6 +48,9 @@
     <ClInclude Include="VC.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="GRU01.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main.cpp">
@@ -62,7 +65,7 @@
     <ClCompile Include="GNSS.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Conroller.cpp">
+    <ClCompile Include="Controller.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="CrashAvoidance.cpp">
@@ -72,6 +75,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="VC.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GRU01.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
