@@ -1,3 +1,9 @@
-﻿  LiDAR.cpp
-  Conroller.obj : MSIL module encountered; incremental linking is disabled for MSIL; performing full link
-  MTRN3500 Assignment 2.vcxproj -> C:\Users\z5591778\Downloads\MTRN3500-ass2-main\MTRN3500-ass2-main\Executables\MTRN3500 Assignment 2.exe
+﻿  Main.cpp
+  TMM.cpp
+  VC.cpp
+  Generating Code...
+  Controller.obj : MSIL module encountered; incremental linking is disabled for MSIL; performing full link
+ControllerInterface_x64_Debug.lib(ControllerInterface_x64_Debug.obj) : warning LNK4075: ignoring '/EDITANDCONTINUE' due to '/INCREMENTAL:NO' specification
+ControllerInterface_x64_Debug.lib(ControllerInterface_x64_Debug.obj) : warning LNK4099: PDB 'ControllerInterface_x64_Debug.pdb' was not found with 'ControllerInterface_x64_Debug.lib(ControllerInterface_x64_Debug.obj)' or at 'C:\Users\simeo\source\MTRN3500\MTRN3500-ass2-main\Executables\ControllerInterface_x64_Debug.pdb'; linking object as if no debug info
+ControllerInterface_x64_Debug.lib(pch.obj) : warning LNK4099: PDB 'ControllerInterface_x64_Debug.pdb' was not found with 'ControllerInterface_x64_Debug.lib(pch.obj)' or at 'C:\Users\simeo\source\MTRN3500\MTRN3500-ass2-main\Executables\ControllerInterface_x64_Debug.pdb'; linking object as if no debug info
+  MTRN3500 Assignment 2.vcxproj -> C:\Users\simeo\source\MTRN3500\MTRN3500-ass2-main\Executables\MTRN3500 Assignment 2.exe
