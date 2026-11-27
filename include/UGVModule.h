@@ -1,7 +1,6 @@
 #pragma once
 /*****************
 UGVModule.h
-ALEXANDER CUNIO 2024
 *****************/
 
 /*
@@ -28,6 +27,9 @@ enum error_state {
 	ERR_NONCRITICAL_THREAD_FAILURE,
 	ERR_TM_FAILURE,
 };
+
+// Lidar error redundancy (failure consecutive warrant shudown)
+constexpr int LIDAR_FAIL_MAX = 5;
 
 ref class UGVModule abstract
 {
