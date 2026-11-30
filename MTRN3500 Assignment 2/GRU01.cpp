@@ -116,7 +116,7 @@ error_state GRU01::connect(String^ hostName, int portNumber) {
 	Client->SendBufferSize = SendBufferSize;
 	Client->ReceiveBufferSize = RecvBufferSize;
 	Client->SendTimeout = SendTimeout;
-	Client->ReceiveTimeout = RecvTimeout;
+	Client->ReceiveTimeout = GNSSRecvTimeout;
 	Client->NoDelay = NoDelay;
 
 	return error_state::SUCCESS;

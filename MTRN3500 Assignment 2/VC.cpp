@@ -177,6 +177,7 @@ error_state VehicleControl::communicate() {
 	if (Stream == nullptr) return error_state::ERR_CONNECTION;
 	String^ Command = "# " + (STEER_MOD * Steering) + " " + Speed + " " + wtdog + " #";
 	array<uint8_t>^ SendData = Text::Encoding::ASCII->GetBytes(Command);
+	// Debuging: printing of commands
 	//Console::WriteLine(Command);
 
 	// Try writing to the command stream

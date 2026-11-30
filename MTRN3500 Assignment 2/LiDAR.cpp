@@ -99,6 +99,7 @@ void LiDAR::threadFunction() {
 			printError(ret);
 			shutdownModules();
 		}
+		Threading::Thread::Sleep(20);
 	}
 
 	// Thread ending, terminate connection

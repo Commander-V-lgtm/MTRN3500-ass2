@@ -13,7 +13,7 @@
 // Definitions of the vehcile dimensions and thresholds
 constexpr int UGVWidth = 250;
 constexpr int UGVLength = 500;
-constexpr int critOffset = 100;
+constexpr int critOffset = 200;
 constexpr int slowThreshold = 2000;
 constexpr int stopThreshold = 1000;
 constexpr int critThreshold = 500;

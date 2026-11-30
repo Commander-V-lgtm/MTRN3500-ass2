@@ -98,7 +98,7 @@ void Controller::threadFunction() {
 			if (CONTROL_SEL == 0) {
 				// xbox (xbutton to quit)
 				CmdSteering = _CTR_State->rightThumbX * 40.0;
-				CmdSpeed = _CTR_State->leftTrigger - _CTR_State->rightTrigger;
+				CmdSpeed = _CTR_State->rightTrigger - _CTR_State->leftTrigger;
 				if (_CTR_State->buttonX) {
 					Console::WriteLine("Controller command shutdown!");
 					CmdSpeed = 0;

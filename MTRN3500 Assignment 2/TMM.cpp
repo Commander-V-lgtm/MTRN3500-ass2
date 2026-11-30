@@ -92,12 +92,12 @@ void ThreadManagement::threadFunction() {
 	// Moddify here to add or remove threads
 	ThreadPropertiesList = gcnew array<ThreadProperties^> {
 		gcnew ThreadProperties(gcnew ThreadStart(gcnew LiDAR(SM_TM_, SM_LASER_), &LiDAR::threadFunction), 750, bit_LASER, "LiDAR Thread"),
-		gcnew ThreadProperties(gcnew ThreadStart(gcnew GNSS(SM_TM_, SM_GPS_), &GNSS::threadFunction), 1000, bit_GPS, "GNSS Thread"),
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew GNSS(SM_TM_, SM_GPS_), &GNSS::threadFunction), 2000, bit_GPS, "GNSS Thread"),
 		gcnew ThreadProperties(gcnew ThreadStart(gcnew VehicleControl(SM_TM_, SM_VC_), &VehicleControl::threadFunction), 750, bit_VC, "VehicleControl Thread"),
 		gcnew ThreadProperties(gcnew ThreadStart(gcnew Controller(SM_TM_, SM_CTR_), &Controller::threadFunction), 750, bit_CONTROLLER, "Controller Thread"),
 		gcnew ThreadProperties(gcnew ThreadStart(gcnew CrashAvoidance(SM_TM_, SM_CTR_, SM_LASER_, SM_VC_), &CrashAvoidance::threadFunction), 750, bit_CRASHAVOIDANCE, "CrashAvoidance Thread"),
 		gcnew ThreadProperties(gcnew ThreadStart(gcnew Display(SM_TM_, SM_LASER_, SM_GPS_), &Display::threadFunction), 1000, bit_DISPLAY, "Display Thread"),
-		gcnew ThreadProperties(gcnew ThreadStart(gcnew GRU01(SM_TM_, SM_GR_), &GRU01::threadFunction), 1000, bit_GR, "GRU01 Thread")
+		gcnew ThreadProperties(gcnew ThreadStart(gcnew GRU01(SM_TM_, SM_GR_), &GRU01::threadFunction), 2000, bit_GR, "GRU01 Thread")
 	};
 
 	// make a list of thread
