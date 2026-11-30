@@ -22,7 +22,7 @@ using namespace System::Diagnostics;
 
 // Deinition of controller input to be used
 // 1 for keyboard and 0 for xbox controller
-#define CONTROL_SEL 1
+#define CONTROL_SEL 0
 
 // Steering corrction
 // Simulator steer direction opposite to command (ie -40 command give 40 steer)
@@ -45,7 +45,7 @@ constexpr uint8_t bit_CRASHAVOIDANCE =  0b01000000;
 constexpr uint8_t bit_GR =              0b10000000;
 
 // Define the crash limit for the thread management thread
-constexpr uint16_t TM_CRASHLIMIT = 1500;
+constexpr uint16_t TM_CRASHLIMIT = 2500;
 
 ref class SM_ThreadManagement
 {

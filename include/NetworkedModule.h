@@ -13,8 +13,8 @@ For clarification of inheritance requirements see diagram in the assignment spec
 
 // You will need to select which address to use depending on if you are working with the simulator (127.0.0.1)
 // or the physical robot in the lab (192.168.1.200).
-#define WEEDER_ADDRESS "127.0.0.1"
-//#define WEEDER_ADDRESS "192.168.1.200"
+//#define WEEDER_ADDRESS "127.0.0.1"
+#define WEEDER_ADDRESS "192.168.1.200"
 
 // Display is always running locally (run the MATLAB code separately)
 #define DISPLAY_ADDRESS "127.0.0.1" 
@@ -36,6 +36,7 @@ constexpr int RecvBufferSize = 2048;
 constexpr int LidarRecvBufferSize = 4096;
 constexpr int SendTimeout = 500;
 constexpr int RecvTimeout = 500;
+constexpr int GNSSRecvTimeout = 1500;
 constexpr bool NoDelay = true;
 
 ref class NetworkedModule abstract : public UGVModule
